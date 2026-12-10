@@ -127,7 +127,6 @@ def validate(directory, ref=None):
     require(len(data) == len(plan) and {m['id'] for m in data} == {r['id'] for r in plan}, 'incomplete release')
     for m in data:
         require(m['schema'] == 1 and all(m[k] == supported[m['id']][k] for k in FIELDS), 'mismatched manifest')
-        require(m['backend'] == 'void' and m['libc'] == 'glibc', 'unsupported backend')
         require(all(re.fullmatch(r'[A-Za-z0-9+_.-]+', m[k]) for k in ('artifact', 'kernel_release', 'version')), 'invalid artifact name')
         require(re.fullmatch(r'local|[0-9a-f]{40}', m['build_ref']) and (ref is None or m['build_ref'] == ref), 'mixed build references')
         require((directory / m['artifact']).is_file() and sha(directory / m['artifact']) == m['sha256'], 'artifact checksum mismatch')
@@ -171,9 +170,20 @@ def main():
     elif args.command == 'images':
         print(json.dumps({'include': images()}))
     elif args.command == 'update-packages':
-        from packages import update
         require(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', args.tag), 'invalid release tag')
-        update(validate(args.directory), args.packages, args.tag, load(ROOT / 'targets.toml')['repository'])
+        data = validate(args.directory)
+        families = {m['kernel'] for m in data}
+        require({m['id'] for m in data} == {r['id'] for r in matrix()['include'] if r['kernel'] in families},
+                'packages update requires all variants of each selected kernel family')
+        fields = 'backend libc kernel cpu version revision kernel_release sha256 artifact'.split()
+        backends = {m['backend'] for m in data}
+        for backend in backends:
+            require((ROOT / 'backends' / backend / 'packages.sh').is_file(), f'no package updater for {backend}')
+        if os.getenv('UKERN_UPDATES_FILE'):
+            Path(os.environ['UKERN_UPDATES_FILE']).write_text('')
+        for backend in sorted(backends):
+            metadata = ''.join('\t'.join(m[k] for k in fields) + '\n' for m in data if m['backend'] == backend)
+            run('bash', ROOT / 'backends' / backend / 'packages.sh', args.packages, args.tag, input=metadata, text=True)
     elif args.command == 'build':
         build(args.target)
     elif args.command == 'manifest':

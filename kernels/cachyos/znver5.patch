@@ -1,0 +1,32 @@
+--- a/arch/x86/Kconfig.cpu
++++ b/arch/x86/Kconfig.cpu
+@@ -248,6 +248,15 @@
+ 
+           Enables -march=znver4
+ 
++config MZEN5
++	bool "AMD Zen 5"
++	depends on X86_64
++	depends on $(cc-option,-march=znver5)
++	help
++	  Select this for AMD Zen 5 processors.
++
++	  Enables -march=znver5.
++
+ endchoice
+ 
+ config X86_64_VERSION
+--- a/arch/x86/Makefile
++++ b/arch/x86/Makefile
+@@ -168,6 +168,11 @@
+ 
+         # generate_rust_target.rs handles Rust APX gating.
+         KBUILD_RUSTFLAGS += -Ctarget-cpu=native
++endif
++
++ifdef CONFIG_MZEN5
++        KBUILD_CFLAGS += -march=znver5
++        KBUILD_RUSTFLAGS += -Ctarget-cpu=znver5
+ endif
+ 
+ ifdef CONFIG_MZEN4

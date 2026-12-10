@@ -1,0 +1,12 @@
+{
+  "repository": "UniversalRepository/kernels",
+  "targets": [
+    {"backend": "void", "kernel": "zen", "cpu": "generic", "libc": "glibc"},
+    {"backend": "void", "kernel": "cachyos", "cpu": "generic", "libc": "glibc"},
+    {"backend": "void", "kernel": "cachyos", "cpu": "v2", "libc": "glibc"},
+    {"backend": "void", "kernel": "cachyos", "cpu": "v3", "libc": "glibc"},
+    {"backend": "void", "kernel": "cachyos", "cpu": "v4", "libc": "glibc"},
+    {"backend": "void", "kernel": "cachyos", "cpu": "znver4", "libc": "glibc"},
+    {"backend": "void", "kernel": "cachyos", "cpu": "znver5", "libc": "glibc"}
+  ]
+}

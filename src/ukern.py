@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 FIELDS = 'backend kernel cpu libc version revision compiler source_url source_hash source_hash_type config_url config_hash'.split()
@@ -20,7 +21,7 @@ def require(condition, message):
 
 
 def load(path):
-    return json.loads(path.read_text())
+    return (tomllib.loads if path.suffix == '.toml' else json.loads)(path.read_text())
 
 
 def save(path, data):
@@ -47,7 +48,7 @@ def images():
 
 
 def matrix(family=None):
-    config = load(ROOT / 'targets.json')
+    config = load(ROOT / 'targets.toml')
     names = {image['name'] for image in images()}
     rows, defaults, definitions = [], {}, {}
     for target in config['targets']:
@@ -56,7 +57,8 @@ def matrix(family=None):
         backend, kernel, cpu, libc = (target[k] for k in ('backend', 'kernel', 'cpu', 'libc'))
         key = (backend, kernel)
         if key not in definitions:
-            data = load(ROOT / 'kernels' / kernel / 'kernel.json')
+            data = load(ROOT / 'kernels' / kernel / 'kernel.toml')
+            data['revision'] = str(data['revision'])
             paths = [ROOT / 'Containerfile', ROOT / 'ukern']
             for directory in ('src', f'backends/{backend}', f'kernels/{kernel}'):
                 paths += [p for p in sorted((ROOT / directory).rglob('*')) if p.is_file() and '__pycache__' not in p.parts]
@@ -143,7 +145,7 @@ def release(directory, tag):
     sums = directory / 'SHA256SUMS'
     sums.write_text(''.join(f'{m["sha256"]}  {m["artifact"]}\n' for m in data))
     assets = [directory / m['artifact'] for m in data] + sorted(directory.glob('*.json')) + [sums]
-    run('gh', 'release', 'create', tag, *assets, '--repo', load(ROOT / 'targets.json')['repository'],
+    run('gh', 'release', 'create', tag, *assets, '--repo', load(ROOT / 'targets.toml')['repository'],
         '--target', ref, '--title', tag, '--notes', 'Prebuilt kernels, headers and build manifests.')
 
 
@@ -174,7 +176,7 @@ def main():
     elif args.command == 'update-packages':
         from packages import update
         require(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', args.tag), 'invalid release tag')
-        update(validate(args.directory), args.packages, args.tag, load(ROOT / 'targets.json')['repository'])
+        update(validate(args.directory), args.packages, args.tag, load(ROOT / 'targets.toml')['repository'])
     elif args.command == 'build':
         build(args.target)
     elif args.command == 'manifest':

@@ -1,4 +1,7 @@
 configure_kernel() {
+    local bore="/work/downloads/${bore_hash}.patch"
+    fetch "$bore_url" "$bore_hash" "$bore"
+    patch -d "$source" -p1 -F0 < "$bore"
     if [[ $cpu == znver5 ]]; then
         patch -d "$source" -p1 -F0 < "$UKERN_ROOT/kernels/cachyos/znver5.patch"
     fi

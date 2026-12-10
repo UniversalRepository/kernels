@@ -19,23 +19,27 @@ fetch() {
 
 config() { "$source/scripts/config" --file "$output/.config" "$@"; }
 
+require_config() {
+    grep -qx -- "$1" "$output/.config" || die "kernel configuration missing: $1"
+}
+
 validate_config() {
     local config=$output/.config
     ! grep -qx 'CONFIG_X86_NATIVE_CPU=y' "$config" || die 'native CPU selection is enabled'
     if [[ $kernel == zen ]]; then
-        grep -qx 'CONFIG_ZEN_INTERACTIVE=y' "$config"
+        require_config 'CONFIG_ZEN_INTERACTIVE=y'
     else
-        grep -qx 'CONFIG_LTO_CLANG_THIN=y' "$config"
-        grep -qx 'CONFIG_CACHY=y' "$config"
-        grep -qx 'CONFIG_SCHED_BORE=y' "$config"
+        require_config 'CONFIG_LTO_CLANG_THIN=y'
+        require_config 'CONFIG_CACHY=y'
+        require_config 'CONFIG_SCHED_BORE=y'
         if [[ $cpu == znver4 || $cpu == znver5 ]]; then
-            grep -qx "CONFIG_MZEN${cpu#znver}=y" "$config"
-            grep -qx '# CONFIG_GENERIC_CPU is not set' "$config"
+            require_config "CONFIG_MZEN${cpu#znver}=y"
+            require_config '# CONFIG_GENERIC_CPU is not set'
         else
             local level=${cpu#v}
             [[ $cpu != generic ]] || level=1
-            grep -qx 'CONFIG_GENERIC_CPU=y' "$config"
-            grep -qx "CONFIG_X86_64_VERSION=$level" "$config"
+            require_config 'CONFIG_GENERIC_CPU=y'
+            require_config "CONFIG_X86_64_VERSION=$level"
         fi
     fi
 }

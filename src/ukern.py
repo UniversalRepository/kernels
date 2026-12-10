@@ -154,8 +154,7 @@ def main():
     commands = parser.add_subparsers(dest='command', required=True)
     for name in ('list', 'matrix'):
         commands.add_parser(name).add_argument('--kernel')
-    for name in ('images', 'check'):
-        commands.add_parser(name)
+    commands.add_parser('images')
     commands.add_parser('build').add_argument('target')
     commands.add_parser('manifest').add_argument('directory', type=Path)
     for name in ('release', 'update-packages'):
@@ -171,8 +170,6 @@ def main():
         print('\n'.join(r['target'] for r in rows['include']) if args.command == 'list' else json.dumps(rows))
     elif args.command == 'images':
         print(json.dumps({'include': images()}))
-    elif args.command == 'check':
-        run('bash', ROOT / 'tests/check.sh')
     elif args.command == 'update-packages':
         from packages import update
         require(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', args.tag), 'invalid release tag')

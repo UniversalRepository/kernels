@@ -1,0 +1,92 @@
+name: Kernels
+
+on:
+  workflow_dispatch:
+    inputs:
+      kernel:
+        description: Kernel family
+        type: choice
+        options: [all, zen, cachyos]
+        default: all
+      publish:
+        description: Publish a GitHub release
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kernels-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: plan
+        env:
+          KERNEL: ${{ inputs.kernel }}
+        run: |
+          args=()
+          if [[ "$KERNEL" != all ]]; then args=(--kernel "$KERNEL"); fi
+          ./ukern matrix "${args[@]}" > plan.json
+          echo "matrix=$(cat plan.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plan
+          path: plan.json
+
+  build:
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: .cache/${{ matrix.id }}
+          key: ccache-${{ runner.os }}-${{ matrix.cache }}-${{ matrix.version }}-${{ matrix.revision }}-${{ matrix.inputs }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ccache-${{ runner.os }}-${{ matrix.cache }}-${{ matrix.version }}-${{ matrix.revision }}-${{ matrix.inputs }}-
+            ccache-${{ runner.os }}-${{ matrix.cache }}-
+      - env:
+          TARGET: ${{ matrix.target }}
+          BUILDER_IMAGE: ${{ matrix.image }}
+          UKERN_ENGINE: docker
+        run: |
+          docker pull "$BUILDER_IMAGE"
+          export SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)
+          ./ukern build "$TARGET"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kernel-${{ matrix.id }}
+          path: output/*
+          if-no-files-found: error
+
+  release:
+    needs: [plan, build]
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: kernel-*
+          path: output
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: plan
+          path: output
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          UKERN_BUILD_REF: ${{ github.sha }}
+        run: ./ukern release output "kernels-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"

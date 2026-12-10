@@ -78,8 +78,12 @@ tar -xf "$archive" --strip-components=1 -C "$source"
 [[ -f $source/Makefile && -d $source/scripts ]] || die 'unexpected source archive layout'
 cp "$config" "$output/.config"
 configure_kernel
+upstream_release=$(make -s -C "$source" kernelversion)
+release_name=${version/+/-}
+[[ $cpu == generic ]] || release_name+="-$cpu"
+[[ $release_name == "$upstream_release"* ]] || die 'version differs from upstream kernel release'
 config --disable LOCALVERSION_AUTO \
-    --set-str LOCALVERSION "-ukern-$backend-$cpu"_"$revision" \
+    --set-str LOCALVERSION "${release_name#"$upstream_release"}_${revision}" \
     --disable MODULE_COMPRESS_NONE --disable MODULE_COMPRESS_XZ \
     --disable MODULE_COMPRESS_GZIP --enable MODULE_COMPRESS_ZSTD --enable MODULE_COMPRESS_ALL \
     --enable MODULE_SIG --enable MODULE_SIG_ALL \
@@ -95,9 +99,9 @@ flags=(-C "$source" O="$output" ARCH=x86_64 "CC=ccache $cc" "HOSTCC=ccache $cc")
 [[ ! $llvm ]] || flags+=("LLVM=$llvm")
 make "${flags[@]}" olddefconfig
 validate_config
-make "${flags[@]}" -j"$jobs" bzImage modules
 kernel_release=$(make -s "${flags[@]}" kernelrelease)
-[[ $kernel_release =~ ^[a-zA-Z0-9._+-]+$ ]] || die 'invalid kernel release'
+[[ $kernel_release == "${release_name}_${revision}" ]] || die "unexpected kernel release: $kernel_release"
+make "${flags[@]}" -j"$jobs" bzImage modules
 make "${flags[@]}" INSTALL_MOD_PATH="$stage" INSTALL_MOD_STRIP=1 DEPMOD=true modules_install
 mkdir -p "$stage/usr/lib" "$stage/boot"
 if [[ -d $stage/lib/modules ]]; then

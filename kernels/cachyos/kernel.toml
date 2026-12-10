@@ -1,5 +1,5 @@
 version = "7.3.8+cachyos1"
-revision = 1
+revision = 2
 compiler = "llvm"
 source_url = "https://github.com/CachyOS/linux/releases/download/cachyos-7.3.8-1/cachyos-7.3.8-1.tar.gz"
 source_hash = "2c4431a2b5033832bb934845977ee8a6355228b41527fd70e0c3dc51453344c639710f28718e503a880b2273d8c82af5976ff20b8aabb3c1a372e3f37de89864"

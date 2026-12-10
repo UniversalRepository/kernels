@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+set -euo pipefail
+
+UKERN_ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+export UKERN_ROOT
+
+source "$UKERN_ROOT/src/cli.sh"
+
+command=${1:-help}
+shift "$(( $# > 0 ? 1 : 0 ))"
+
+case "$command" in
+    list|matrix|images) python3 "$UKERN_ROOT/src/metadata.py" "$command" "$@" ;;
+    build) source "$UKERN_ROOT/src/build.sh"; build "$@" ;;
+    release) source "$UKERN_ROOT/src/release.sh"; release "$@" ;;
+    update-packages) python3 "$UKERN_ROOT/src/packages.py" "$@" ;;
+    help|--help|-h) cat <<'HELP'
+usage: ukern COMMAND [ARGS]
+  list                                      list supported build targets
+  matrix [--kernel foo|bar]                 create GitHub matrix JSON
+  build DISTRO/KERNEL                        build in the distro container
+                                            e.g. void/zen, void/cachyos-v4
+  release ARTIFACT_DIR RELEASE_TAG           validate and publish a complete set
+  update-packages ARTIFACT_DIR PACKAGES_DIR RELEASE_TAG
+                                            prepare binary-package templates
+  images                                    create container image matrix JSON
+HELP
+        ;;
+    *) die "unknown command: $command" ;;
+esac

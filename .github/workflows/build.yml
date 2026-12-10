@@ -1,6 +1,10 @@
 name: Kernels
 
 on:
+  push:
+    branches: [master]
+  schedule:
+    - cron: '17 0 * * *'
   workflow_dispatch:
     inputs:
       kernel:
@@ -11,7 +15,7 @@ on:
       publish:
         description: Publish a GitHub release
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
@@ -25,23 +29,37 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
+      build: ${{ steps.schedule.outputs.build }}
     steps:
       - uses: actions/checkout@v4
-      - id: plan
+      - id: schedule
         env:
-          KERNEL: ${{ inputs.kernel }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [[ "$EVENT" == schedule ]] && (( $(date -u +%s) / 86400 % 2 != 0 )); then
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+      - id: plan
+        if: steps.schedule.outputs.build == 'true'
+        env:
+          KERNEL: ${{ inputs.kernel || 'all' }}
         run: |
           args=()
           if [[ "$KERNEL" != all ]]; then args=(--kernel "$KERNEL"); fi
           ./ukern matrix "${args[@]}" > plan.json
           echo "matrix=$(cat plan.json)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
+        if: steps.schedule.outputs.build == 'true'
         with:
           name: plan
           path: plan.json
 
   build:
     needs: plan
+    if: needs.plan.outputs.build == 'true'
+    timeout-minutes: 360
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -71,7 +89,7 @@ jobs:
 
   release:
     needs: [plan, build]
-    if: inputs.publish
+    if: github.event_name != 'workflow_dispatch' || inputs.publish
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -90,3 +108,58 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           UKERN_BUILD_REF: ${{ github.sha }}
         run: ./ukern release output "kernels-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+
+  packages:
+    needs: release
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    concurrency:
+      group: kernel-packages-update
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: kernel-*
+          path: output
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: plan
+          path: output
+      - uses: actions/create-github-app-token@v2
+        id: app
+        with:
+          app-id: ${{ vars.PACKAGES_APP_ID }}
+          private-key: ${{ secrets.PACKAGES_APP_PRIVATE_KEY }}
+          owner: UniversalRepository
+          repositories: packages
+          permission-contents: write
+          permission-pull-requests: write
+      - uses: actions/checkout@v4
+        with:
+          repository: UniversalRepository/packages
+          path: packages
+          token: ${{ steps.app.outputs.token }}
+      - name: Update package templates
+        env:
+          UKERN_UPDATES_FILE: ${{ runner.temp }}/kernel-updates.tsv
+        run: ./ukern update-packages output packages "kernels-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+      - name: Commit package updates
+        id: updates
+        env:
+          UPDATES_FILE: ${{ runner.temp }}/kernel-updates.tsv
+        run: bash src/package-commits.sh packages "$UPDATES_FILE"
+      - uses: peter-evans/create-pull-request@v8
+        if: steps.updates.outputs.title != ''
+        with:
+          path: packages
+          token: ${{ steps.app.outputs.token }}
+          branch: ci/kernel-update
+          title: ${{ steps.updates.outputs.title }}
+          body: |
+            Update kernel packages from [kernels-${{ github.run_id }}-${{ github.run_attempt }}](https://github.com/${{ github.repository }}/releases/tag/kernels-${{ github.run_id }}-${{ github.run_attempt }}).
+
+            ${{ steps.updates.outputs.updates }}
+
+            Packaging is checked by this repository's PR workflow; boot testing remains manual.

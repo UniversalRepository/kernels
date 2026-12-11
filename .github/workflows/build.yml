@@ -46,7 +46,7 @@ jobs:
             if [[ "$KERNEL" != all ]]; then args=(--kernel "$KERNEL"); fi
             ./ukern matrix "${args[@]}" > plan.json
           fi
-          echo "matrix=$(cat plan.json)" >> "$GITHUB_OUTPUT"
+          echo "matrix=$(python3 -c 'import json; print(json.dumps(json.load(open("plan.json"))))')" >> "$GITHUB_OUTPUT"
           echo "build=$(python3 -c 'import json; print(str(bool(json.load(open("plan.json"))["include"])).lower())')" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         if: steps.plan.outputs.build == 'true'

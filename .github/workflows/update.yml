@@ -1,0 +1,55 @@
+name: Update kernels
+
+on:
+  schedule:
+    - cron: '17 0 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kernel-upstream-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    steps:
+      - id: schedule
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [[ "$EVENT" == schedule ]] && (( $(date -u +%s) / 86400 % 2 != 0 )); then
+            echo "update=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "update=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/create-github-app-token@v2
+        if: steps.schedule.outputs.update == 'true'
+        id: app
+        with:
+          app-id: ${{ vars.PACKAGES_APP_ID }}
+          private-key: ${{ secrets.PACKAGES_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: kernels
+          permission-contents: write
+      - uses: actions/checkout@v4
+        if: steps.schedule.outputs.update == 'true'
+        with:
+          ref: master
+          token: ${{ steps.app.outputs.token }}
+      - name: Update upstream versions
+        if: steps.schedule.outputs.update == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+        run: |
+          login="${APP_SLUG}[bot]"
+          id=$(gh api "users/$login" --jq '.id')
+          git config user.name "$login"
+          git config user.email "${id}+${login}@users.noreply.github.com"
+          before=$(git rev-parse HEAD)
+          python3 src/upstream.py
+          if [[ $(git rev-parse HEAD) != "$before" ]]; then git push origin HEAD:master; fi

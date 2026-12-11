@@ -172,8 +172,9 @@ def main():
     elif args.command == 'update-packages':
         require(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', args.tag), 'invalid release tag')
         data = validate(args.directory)
-        families = {m['kernel'] for m in data}
-        require({m['id'] for m in data} == {r['id'] for r in matrix()['include'] if r['kernel'] in families},
+        families = {(m['backend'], m['kernel'], m['libc']) for m in data}
+        require({m['id'] for m in data} == {r['id'] for r in matrix()['include']
+                if (r['backend'], r['kernel'], r['libc']) in families},
                 'packages update requires all variants of each selected kernel family')
         fields = 'backend libc kernel cpu version revision kernel_release sha256 artifact'.split()
         backends = {m['backend'] for m in data}

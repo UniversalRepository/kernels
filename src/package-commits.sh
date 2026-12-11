@@ -16,6 +16,16 @@ while IFS=$'\t' read -r distro package version recipe; do
     git -C "$checkout" commit -m "$message"
     messages+=("$message")
 done < <(LC_ALL=C sort -u "$updates")
+if [[ -n ${3:-} ]]; then
+    messages=()
+    declare -A seen
+    while IFS= read -r message; do
+        package=${message%%:*}
+        [[ ${seen[$package]+set} ]] && continue
+        seen[$package]=1
+        messages+=("$message")
+    done < <(git -C "$checkout" log --format=%s "$3..HEAD")
+fi
 [[ ${#messages[@]} -gt 0 ]] || exit 0
 title=${messages[0]}
 for message in "${messages[@]:1}"; do title+="; $message"; done

@@ -3,8 +3,6 @@ name: Kernels
 on:
   push:
     branches: [master]
-  schedule:
-    - cron: '17 0 * * *'
   workflow_dispatch:
     inputs:
       kernel:
@@ -29,29 +27,29 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
-      build: ${{ steps.schedule.outputs.build }}
+      build: ${{ steps.plan.outputs.build }}
     steps:
       - uses: actions/checkout@v4
-      - id: schedule
+        with:
+          fetch-depth: 0
+      - id: plan
         env:
           EVENT: ${{ github.event_name }}
-        run: |
-          if [[ "$EVENT" == schedule ]] && (( $(date -u +%s) / 86400 % 2 != 0 )); then
-            echo "build=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "build=true" >> "$GITHUB_OUTPUT"
-          fi
-      - id: plan
-        if: steps.schedule.outputs.build == 'true'
-        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
           KERNEL: ${{ inputs.kernel || 'all' }}
         run: |
-          args=()
-          if [[ "$KERNEL" != all ]]; then args=(--kernel "$KERNEL"); fi
-          ./ukern matrix "${args[@]}" > plan.json
+          if [[ "$EVENT" == push ]]; then
+            python3 src/changed.py "$BEFORE" "$AFTER" > /dev/null
+          else
+            args=()
+            if [[ "$KERNEL" != all ]]; then args=(--kernel "$KERNEL"); fi
+            ./ukern matrix "${args[@]}" > plan.json
+          fi
           echo "matrix=$(cat plan.json)" >> "$GITHUB_OUTPUT"
+          echo "build=$(python3 -c 'import json; print(str(bool(json.load(open("plan.json"))["include"])).lower())')" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
-        if: steps.schedule.outputs.build == 'true'
+        if: steps.plan.outputs.build == 'true'
         with:
           name: plan
           path: plan.json
@@ -140,11 +138,8 @@ jobs:
         with:
           repository: UniversalRepository/packages
           path: packages
+          fetch-depth: 0
           token: ${{ steps.app.outputs.token }}
-      - name: Update package templates
-        env:
-          UKERN_UPDATES_FILE: ${{ runner.temp }}/kernel-updates.tsv
-        run: ./ukern update-packages output packages "kernels-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
       - name: Resolve App identity
         id: bot
         env:
@@ -155,6 +150,29 @@ jobs:
           id=$(gh api "users/$login" --jq '.id')
           echo "name=$login" >> "$GITHUB_OUTPUT"
           echo "email=${id}+${login}@users.noreply.github.com" >> "$GITHUB_OUTPUT"
+      - name: Preserve pending package updates
+        id: pending
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          BOT_NAME: ${{ steps.bot.outputs.name }}
+          BOT_EMAIL: ${{ steps.bot.outputs.email }}
+        run: |
+          base=$(git -C packages branch --show-current)
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          git -C packages config user.name "$BOT_NAME"
+          git -C packages config user.email "$BOT_EMAIL"
+          open=$(gh pr list --repo UniversalRepository/packages --head ci/kernel-update --state open --json number --jq 'length')
+          if (( open > 0 )); then
+            git -C packages fetch origin ci/kernel-update
+            mapfile -t commits < <(git -C packages rev-list --reverse --no-merges "HEAD..FETCH_HEAD")
+            if (( ${#commits[@]} )); then
+              git -C packages cherry-pick --keep-redundant-commits "${commits[@]}"
+            fi
+          fi
+      - name: Update package templates
+        env:
+          UKERN_UPDATES_FILE: ${{ runner.temp }}/kernel-updates.tsv
+        run: ./ukern update-packages output packages "kernels-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
       - name: Commit package updates
         id: updates
         env:
@@ -163,13 +181,14 @@ jobs:
           GIT_AUTHOR_EMAIL: ${{ steps.bot.outputs.email }}
           GIT_COMMITTER_NAME: ${{ steps.bot.outputs.name }}
           GIT_COMMITTER_EMAIL: ${{ steps.bot.outputs.email }}
-        run: bash src/package-commits.sh packages "$UPDATES_FILE"
+        run: bash src/package-commits.sh packages "$UPDATES_FILE" "origin/${{ steps.pending.outputs.base }}"
       - uses: peter-evans/create-pull-request@v8
         if: steps.updates.outputs.title != ''
         with:
           path: packages
           token: ${{ steps.app.outputs.token }}
           branch: ci/kernel-update
+          base: ${{ steps.pending.outputs.base }}
           author: '${{ steps.bot.outputs.name }} <${{ steps.bot.outputs.email }}>'
           committer: '${{ steps.bot.outputs.name }} <${{ steps.bot.outputs.email }}>'
           title: ${{ steps.updates.outputs.title }}
@@ -177,5 +196,3 @@ jobs:
             Update kernel packages from [kernels-${{ github.run_id }}-${{ github.run_attempt }}](https://github.com/${{ github.repository }}/releases/tag/kernels-${{ github.run_id }}-${{ github.run_attempt }}).
 
             ${{ steps.updates.outputs.updates }}
-
-            Packaging is checked by this repository's PR workflow; boot testing remains manual.

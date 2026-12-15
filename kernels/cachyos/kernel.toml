@@ -1,10 +1,10 @@
-version = "7.3.8+cachyos1"
-revision = 2
+version = "7.3.9+cachyos1"
+revision = 1
 compiler = "llvm"
-source_url = "https://github.com/CachyOS/linux/releases/download/cachyos-7.3.8-1/cachyos-7.3.8-1.tar.gz"
-source_hash = "2c4431a2b5033832bb934845977ee8a6355228b41527fd70e0c3dc51453344c639710f28718e503a880b2273d8c82af5976ff20b8aabb3c1a372e3f37de89864"
+source_url = "https://github.com/CachyOS/linux/releases/download/cachyos-7.3.9-1/cachyos-7.3.9-1.tar.gz"
+source_hash = "dd6d5bf09ed0edafd56b8a4421aa9c431e3d169bb3701ad377240edc674ae49b3a92df396a3a2f4b791fbafb6391aeb62f488054285e7910d0c93e75531e214d"
 source_hash_type = "b2"
-config_url = "https://raw.githubusercontent.com/CachyOS/linux-cachyos/af447515c8989b02d1544c76bb1cdfdbe09a0946/linux-cachyos/config"
+config_url = "https://raw.githubusercontent.com/CachyOS/linux-cachyos/d3958a095d3f47300935d96ec5dab6f5f39bdefc/linux-cachyos/config"
 config_hash = "32b3c2004bf8640a1a280f0ceeab7a434765eb4d246cb81911ecff112dde6f50"
-bore_url = "https://raw.githubusercontent.com/CachyOS/kernel-patches/f3770b16d069a1bce8dfa63841042137f8b43434/7.3/sched/0001-bore-cachy.patch"
-bore_hash = "d2eaa8e8dbf1f56bfb304f8b437a7dc30a65408f90a93701367baf8adc2173b4"
+bore_url = "https://raw.githubusercontent.com/CachyOS/kernel-patches/8f8ba9553e088de0aafcaedc973f8921eda86cdb/7.3/sched/0001-bore-cachy.patch"
+bore_hash = "314664150701d748f9dcbbd32bedc73e47a123ce492984d8cbb5a9569dc68367"

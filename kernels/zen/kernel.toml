@@ -1,8 +1,8 @@
-version = "7.3.10+zen1"
+version = "7.3.11+zen1"
 revision = 1
 compiler = "llvm"
-source_url = "https://github.com/zen-kernel/zen-kernel/archive/v7.3.10-zen1.tar.gz"
-source_hash = "6311d9a0fa867522fdde3c2aed5bd44ae5ab9acf07928b134b2422cce7536366"
+source_url = "https://github.com/zen-kernel/zen-kernel/archive/v7.3.11-zen1.tar.gz"
+source_hash = "dcdea1829bf9c3b300289bf21aa6e229a833b86f27e0309fc69f5863b7d5adcf"
 source_hash_type = "sha256"
 config_url = "https://raw.githubusercontent.com/UniversalRepository/packages/7fa0a6db1ee5844944146b0028df897804f2ce4b/void/srcpkgs/linux-zen/files/x86_64-dotconfig"
 config_hash = "601fb916aa57d9749ac07fe440ee388ba028ba13c990d9fc613d06d471c5cb3c"
